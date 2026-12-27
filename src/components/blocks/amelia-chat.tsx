@@ -107,7 +107,7 @@ export function AmeliaChat() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 12, scale: 0.9 }}
             transition={{ type: "spring", stiffness: 360, damping: 28, delay: 0.2 }}
-            className="fixed bottom-5 right-5 z-[60] flex items-center gap-3 rounded-full bg-[#1e1713] py-2 pl-2 pr-5 text-[#f4eee7] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.6),inset_0_0_0_1px_rgba(244,238,231,0.12)] transition-transform hover:-translate-y-0.5"
+            className="amelia-launcher fixed bottom-5 right-5 z-[60] flex items-center gap-3 rounded-full bg-[#1e1713] py-2 pl-2 pr-5 text-[#f4eee7] shadow-[0_18px_40px_-12px_rgba(0,0,0,0.6),inset_0_0_0_1px_rgba(244,238,231,0.12)] transition-transform hover:-translate-y-0.5"
             aria-label="Abrir chat con Amel-IA, la recepcionista virtual"
           >
             <Avatar className="size-11" />

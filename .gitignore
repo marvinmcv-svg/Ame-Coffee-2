@@ -5,3 +5,5 @@ node_modules/
 assets/ig/*.mp4
 dist/
 *.tsbuildinfo
+.wrangler/
+.dev.vars
