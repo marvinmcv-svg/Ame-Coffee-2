@@ -35,7 +35,15 @@ npm run dev
 
 ## Publicar
 
-Vercel compila con `npm run build` y publica `dist/` (ya configurado en `vercel.json`). Cada push a la rama de producción vuelve a publicar el sitio.
+**Cloudflare** (sitio en vivo: https://ame-coffee-2.marvinmcv.workers.dev). Configurado en `wrangler.jsonc`; `worker/index.ts` sirve `dist/` y el endpoint `/api/amelia`. No se publica solo con cada push:
+
+```bash
+npm run build && npx wrangler deploy
+```
+
+Para activar la IA de Amel-IA en Cloudflare: `npx wrangler secret put ANTHROPIC_API_KEY`.
+
+**Vercel** también está configurado en `vercel.json`.
 
 ## Editar contenido
 
