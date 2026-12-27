@@ -1,4 +1,6 @@
-import { initHeroScene } from './scene.js';
+import { createFilm, createRibbons, clamp, lerp, smooth, INTRO_END } from './film.js';
+import { createRing } from './ring.js';
+import { runSplash } from './splash.js';
 
 const { gsap, ScrollTrigger, Lenis } = window;
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -38,86 +40,150 @@ toggle.addEventListener('click', () => {
   mobileMenu.classList.toggle('is-open', open);
   toggle.setAttribute('aria-expanded', String(open));
 });
+const heroEl = document.querySelector('[data-hero]');
 let lastY = 0;
 ScrollTrigger.create({
   start: 0, end: 'max',
   onUpdate: (self) => {
     const y = self.scroll();
-    nav.classList.toggle('is-scrolled', y > 40);
-    nav.classList.toggle('is-hidden', y > 600 && y > lastY && !mobileMenu.classList.contains('is-open'));
+    const overHero = heroEl.getBoundingClientRect().bottom > 70;   // the film handles the nav while it is on screen
+    nav.classList.toggle('is-light', overHero);
+    document.documentElement.classList.toggle('over-hero', overHero);
+    nav.classList.toggle('is-scrolled', !overHero);
+    nav.classList.toggle('is-hidden', !overHero && y > lastY && !mobileMenu.classList.contains('is-open'));
     lastY = y;
   },
 });
 
-/* ---------- Hero 3D ---------- */
-const canvas = document.querySelector('[data-hero-canvas]');
-let hero = null;
-try { hero = initHeroScene(canvas); } catch (e) { console.warn('WebGL unavailable', e); }
-if (!hero) document.documentElement.classList.add('no-webgl');
+/* ---------- Hero film ----------
+   Scroll through the tall .hero track, in screens: FILM (pour → vortex), DIVE (under the
+   surface, then a circle opens onto the ring), HOLD (time to play with the ring). */
+const FILM = 3.9, DIVE = 1.1, HOLD = 0.6;
+const $ = (s) => heroEl.querySelector(s), $$ = (s) => [...heroEl.querySelectorAll(s)];
+const film = createFilm($('[data-hero-canvas]'));
+const ribbons = createRibbons($('[data-ribbons]'));
+const ringEl = $('[data-ring]');
+const ring = createRing(ringEl, { gsap, reduced });
+const introEl = $('[data-hero-intro]'), scrollHint = $('.hero__scroll'), shade = $('[data-shade]'), filmCanvas = $('[data-hero-canvas]');
+const barEls = $$('[data-bar]');
+const timed = (sel) => $$(sel).map((el) => ({ el, from: +el.dataset.from, to: +el.dataset.to }));
+const chapters = timed('[data-chapter]'), words = timed('[data-word]');
 
-/* The hero is a pinned "film": scroll progress through the tall .hero track
-   drives the 3D scene and the cinematic overlays (letterbox, chapters, rail). */
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
-const smoothstep = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
-const barEls = [...document.querySelectorAll('.hero__bars i')];
-const introEl = document.querySelector('[data-hero-intro]');
-const scrollHint = document.querySelector('.hero__scroll');
-const chapters = [...document.querySelectorAll('[data-chapter]')];
-const finale = document.querySelector('[data-finale]');
-const rail = document.querySelector('.hero__rail');
-const railItems = [...document.querySelectorAll('[data-rail]')];
-const railFill = document.querySelector('[data-rail-fill]');
-
-function renderHero(p) {
-  hero && hero.setProgress(p);
-  // letterbox bars slide in once the film starts and leave for the finale
-  const bars = smoothstep(0.04, 0.12, p) * (1 - smoothstep(0.86, 0.94, p));
-  barEls.forEach((el) => { el.style.transform = `scaleY(${bars.toFixed(3)})`; });
-  const out = smoothstep(0.015, 0.09, p);
-  introEl.style.opacity = String(1 - out);
-  introEl.style.transform = `translateY(${-out * 60}px)`;
-  introEl.style.visibility = out > 0.99 ? 'hidden' : 'visible';
-  scrollHint.style.opacity = String(0.6 * (1 - smoothstep(0.01, 0.05, p)));
-  chapters.forEach((el) => {
-    const from = +el.dataset.from, to = +el.dataset.to;
-    const v = smoothstep(from, from + 0.035, p) * (1 - smoothstep(to - 0.035, to, p));
-    el.style.opacity = v.toFixed(3);
-    el.style.transform = `translateY(${((1 - v) * 30).toFixed(1)}px)`;
-  });
-  const f = smoothstep(0.9, 0.96, p);
-  finale.style.opacity = f.toFixed(3);
-  finale.style.transform = `translateY(${((1 - f) * 30).toFixed(1)}px)`;
-  finale.classList.toggle('is-on', f > 0.5);
-  rail.style.opacity = String(smoothstep(0.08, 0.13, p) * (1 - smoothstep(0.87, 0.9, p)));
-  railItems.forEach((li) => li.classList.toggle('is-on', p >= +li.dataset.rail));
-  railFill.style.height = `${(clamp01((p - 0.13) / (0.86 - 0.13)) * 100).toFixed(1)}%`;
-}
-ScrollTrigger.create({
-  trigger: '[data-hero]', start: 'top top', end: 'bottom bottom',
-  onUpdate: (s) => renderHero(s.progress),
-  onRefresh: (s) => renderHero(s.progress),
-});
-renderHero(0);
-
-/* ---------- Loader → intro ---------- */
-const bar = document.querySelector('.loader__bar span');
-bar.style.width = '35%';
-const fontsReady = document.fonts ? document.fonts.ready : Promise.resolve();
-Promise.race([fontsReady, new Promise((r) => setTimeout(r, 2500))]).then(() => {
-  bar.style.width = '100%';
-  setTimeout(intro, 350);
-});
-
-function intro() {
-  document.body.classList.remove('is-loading');
-  const tl = gsap.timeline({ delay: 0.35 });
-  tl.from('.hero__title .line > span', { yPercent: 110, duration: 1.3, ease: 'expo.out', stagger: 0.09 })
-    .to('.hero [data-reveal]', { opacity: 1, y: 0, duration: 1, ease: 'power3.out', stagger: 0.08 }, '-=0.9')
-    .from('.nav > *', { autoAlpha: 0, duration: 0.9, ease: 'power2.out', stagger: 0.06 }, '<');
-  if (hero) {
-    const o = { v: 0 };
-    tl.to(o, { v: 1, duration: 2.2, ease: 'expo.out', onUpdate: () => hero.setIntro(o.v) }, 0);
+// film progress → film seconds
+const KNOTS = [[0, INTRO_END], [0.12, 1.1], [0.4, 2.1], [0.54, 2.6], [0.64, 2.95], [0.74, 3.3], [1, 5.16]];
+const intro = { t: 0 };
+function filmTime(p) {
+  if (p <= 0) return intro.t;
+  for (let i = 1; i < KNOTS.length; i++) {
+    const [a, fa] = KNOTS[i - 1], [b, fb] = KNOTS[i];
+    if (p <= b) return lerp(fa, fb, (p - a) / (b - a));
   }
+  return KNOTS[KNOTS.length - 1][1];
+}
+// circle radius while it opens, as a share of the half-diagonal (a small pause before it takes over)
+const IRIS = [[0.3, 0], [0.38, 0.13], [0.5, 0.19], [0.64, 0.34], [0.8, 0.58], [1, 1.04]];
+function irisAt(q) {
+  for (let i = 1; i < IRIS.length; i++) if (q <= IRIS[i][0]) return lerp(IRIS[i - 1][1], IRIS[i][1], clamp((q - IRIS[i - 1][0]) / (IRIS[i][0] - IRIS[i - 1][0])));
+  return 1.04;
+}
+
+function renderHero(u) {   // u: screens scrolled into the hero
+  const p = clamp(u / FILM), q = clamp((u - FILM) / DIVE), pq = u / FILM;
+  film.seek(filmTime(p));
+
+  const out = smooth(0.02, 0.1, p);
+  introEl.style.opacity = String(1 - out);
+  introEl.style.transform = `translateY(${-out * 40}px)`;
+  introEl.style.visibility = out > 0.99 ? 'hidden' : 'visible';
+  scrollHint.style.opacity = String(1 - smooth(0, 0.04, p));
+
+  const bars = smooth(0.05, 0.12, p) * (1 - smooth(0.1, 0.35, q));
+  barEls.forEach((el, i) => { el.style.transform = `translateY(${(i ? 1 : -1) * (1 - bars) * 101}%)`; });
+  chapters.forEach(({ el, from, to }) => {
+    const v = smooth(from, from + 0.03, pq) * (1 - smooth(to - 0.03, to, pq));
+    el.style.opacity = v.toFixed(3);
+    el.style.visibility = v < 0.01 ? 'hidden' : 'visible';
+    el.style.transform = `translateY(${((1 - v) * 14).toFixed(1)}px)`;
+  });
+  words.forEach(({ el, from, to }) => {
+    const v = smooth(from, from + 0.06, p) * (1 - smooth(to - 0.05, to, p));
+    el.style.opacity = v.toFixed(3);
+    el.style.transform = `translateX(-50%) scale(${lerp(0.94, 1.06, clamp((p - from) / (to - from))).toFixed(4)})`;
+  });
+  ribbons((pq - 0.8) / 0.3, film.centreX);
+
+  const dive = smooth(0, 0.35, q);
+  filmCanvas.style.transform = dive ? `scale(${1 + 0.22 * dive})` : '';
+  shade.style.opacity = (0.5 * dive).toFixed(3);
+
+  const open = q >= 1;
+  ringEl.style.visibility = q > 0.3 ? 'visible' : 'hidden';
+  ringEl.style.clipPath = open ? 'none' : `circle(${(irisAt(q) * Math.hypot(ringEl.clientWidth, ringEl.clientHeight) / 2).toFixed(1)}px at 50% 50%)`;
+  ring.setRise(clamp((q - 0.3) / 0.35));
+  ring.setLanded(open);
+
+  nav.classList.toggle('is-away', p > 0.05 && !open);
+  document.documentElement.classList.toggle('film-playing', p > 0.05 && !open);
+}
+
+let playIntro;
+if (reduced) {
+  // no scrubbing: a still of the cup, then the ring as a normal section
+  heroEl.classList.add('hero--static');
+  film.introReady.then(() => { film.resize(); film.seek(INTRO_END); });
+  ring.layout();
+  ring.setLanded(true);
+  playIntro = () => {};
+} else {
+  document.documentElement.classList.add('over-hero');
+  heroEl.style.setProperty('--track', String(FILM + DIVE + HOLD));
+  // ease towards the scroll position, so touch scrolling and wheel steps stay fluid
+  let target = 0, current = 0, running = false;
+  const step = (time, delta) => {
+    current += (target - current) * (1 - Math.exp(-delta / (lenis ? 45 : 80)));
+    if (Math.abs(target - current) < 0.0004) { current = target; gsap.ticker.remove(step); running = false; }
+    renderHero(current);
+  };
+  const follow = (s) => {
+    target = s.progress * (FILM + DIVE + HOLD);
+    if (!running) { running = true; gsap.ticker.add(step); }
+  };
+  ScrollTrigger.create({ trigger: heroEl, start: 'top top', end: 'bottom bottom', onUpdate: follow, onRefresh: follow });
+  addEventListener('resize', () => { film.resize(); renderHero(current); });
+  renderHero(0);
+  film.loadRest();
+  // the stream falls into the cup once the page opens
+  playIntro = () => gsap.to(intro, { t: INTRO_END, duration: 1.1, ease: 'none', onUpdate: () => { if (current <= 0) film.seek(intro.t); } });
+}
+
+/* ---------- Opening ---------- */
+const splash = document.querySelector('[data-splash]');
+function enter() {
+  document.body.classList.remove('is-loading');
+  playIntro();
+  if (reduced) return;
+  gsap.timeline({ delay: 0.15 })
+    .from('.hero__title .line > span', { yPercent: 110, duration: 1.2, ease: 'expo.out', stagger: 0.09 })
+    .to('.hero [data-reveal]', { opacity: 1, y: 0, duration: 0.9, ease: 'power3.out', stagger: 0.08 }, '-=0.9')
+    .from('.nav > *', { autoAlpha: 0, duration: 0.8, ease: 'power2.out', stagger: 0.06, clearProps: 'all' }, '<');
+}
+const fontsReady = document.fonts ? document.fonts.load('500 40px Montserrat').catch(() => {}) : Promise.resolve();
+const ready = Promise.race([Promise.all([film.introReady, fontsReady]), new Promise((r) => setTimeout(r, 4000))]);
+if (reduced || scrollY > 20 || location.hash.length > 1) {
+  splash.remove();
+  enter();
+} else {
+  lenis?.stop();
+  document.documentElement.classList.add('is-opening');
+  runSplash(splash, {
+    ready,
+    onOpen: enter,
+    onDone() {
+      splash.remove();
+      document.documentElement.classList.remove('is-opening');
+      lenis?.start();
+    },
+  });
 }
 
 /* ---------- Split headings into words ---------- */

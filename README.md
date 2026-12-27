@@ -2,7 +2,7 @@
 
 Sitio one-page para **AMÉ Specialty Coffee** (Santa Cruz de la Sierra, Bolivia).
 
-- **Hero cinematográfico**: al hacer scroll se prepara un cappuccino en 3D: los granos caen en la taza, cae el espresso, luego la leche y aparece el arte latte; termina en una toma de producto con el logo AMÉ. Todo se genera en código con Three.js (`public/js/scene.js`) y el avance del scroll lo controla `public/js/main.js`.
+- **Hero cinematográfico**: una gota con el logo se abre sobre la página, cae el espresso y el scroll avanza la película (vertido → crema → espiral → cintas). Al final un círculo se abre sobre el anillo de favoritos. La película es una secuencia de imágenes WebP con transparencia en `public/film` (`d/` escritorio, `m/` celular). Código: `public/js/film.js` (película y cintas), `splash.js` (apertura), `ring.js` (anillo) y `main.js` (línea de tiempo).
 - **Reservas por WhatsApp** (`#reservar`): flujo de 4 pasos con vista previa de WhatsApp en vivo (`src/components/blocks/whatsapp-reservation.tsx`).
 - **Amel-IA**: recepcionista virtual con IA (Claude). El chat está en `src/components/blocks/amelia-chat.tsx` y el endpoint en `api/amelia.ts`.
 - **Movimiento**: GSAP + ScrollTrigger y scroll suave con Lenis.
@@ -41,11 +41,12 @@ Vercel compila con `npm run build` y publica `dist/` (ya configurado en `vercel.
 
 | Qué | Dónde |
 | --- | --- |
-| Textos, menú, sucursales, WhatsApp | `public/index.html` |
+| Textos, menú, sucursales, WhatsApp | `index.html` |
 | Colores y tipografías | variables en `:root` de `public/css/style.css` |
 | Fotos | `public/img/*.webp` |
 | Reels | `public/video/*.mp4` (+ póster `.jpg`) |
-| Escena 3D | `public/js/scene.js` |
+| Textos de la película, cintas y favoritos del anillo | sección `HERO` de `index.html` (fotos en `public/img/favoritos`) |
+| Ritmo de la película | `KNOTS`, `FILM`, `DIVE` y `HOLD` en `public/js/main.js` |
 | Bebidas de la barra y logo en las tazas | `src/components/blocks/ame-coffee-bar.tsx` |
 
 Fuentes originales descargadas de Instagram: `assets/ig/` (las fotos; los reels sin comprimir están excluidos del repo).
